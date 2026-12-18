@@ -1,0 +1,240 @@
+package com.camelos.app
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.PixelFormat
+import android.os.*
+import android.view.Choreographer
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.termux.x11.LorieView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class DisplayActivity : ComponentActivity() {
+    private var serviceMessenger: Messenger? = null
+    private var lorieView: LorieView? = null
+    private var cursorView: SurfaceView? = null
+    private var pendingSurface: android.view.Surface? = null
+    private var pendingCursorSurface: android.view.Surface? = null
+    private var desktopProc: java.lang.Process? = null
+    private var x11Ready = false
+    private var lastW = 1280
+    private var lastH = 720
+    private var statusText by mutableStateOf("Starting X11...")
+    private var showSessionMenu by mutableStateOf(false)
+    private lateinit var linux: LinuxEngine
+    private val cursorState = IntArray(6)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val cursorTicker = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            val lv = lorieView
+            val cv = cursorView
+            if (lv != null && cv != null && lv.fetchCursor(cursorState) && lv.width > 0 && lv.height > 0) {
+                val sx = lv.width.toFloat() / lv.x11Width.toFloat()
+                val sy = lv.height.toFloat() / lv.x11Height.toFloat()
+                cv.translationX = (cursorState[0] - cursorState[2]) * sx
+                cv.translationY = (cursorState[1] - cursorState[3]) * sy
+            }
+            if (!isFinishing && !isDestroyed) Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private fun syncSurfaces() {
+        if (!x11Ready) return
+        pendingSurface?.let { sendSurface(X11Service.MSG_SURFACE, it) }
+        pendingCursorSurface?.let { sendSurface(X11Service.MSG_CURSOR_SURFACE, it) }
+        lorieView?.resizeDisplay(lastW, lastH)
+    }
+
+    private val replyMessenger = Messenger(object : Handler(Looper.getMainLooper()) {
+        override fun handleMessage(msg: Message) {
+            if (msg.what == X11Service.MSG_SURFACE_ACK) {
+                lorieView?.resizeDisplay(lastW, lastH)
+            } else if (msg.what == X11Service.MSG_XFD) {
+                val pfd = if (Build.VERSION.SDK_INT >= 33) {
+                    msg.data.getParcelable("pfd", ParcelFileDescriptor::class.java)
+                } else {
+                    @Suppress("DEPRECATION") msg.data.getParcelable("pfd")
+                }
+                if (pfd != null) {
+                    x11Ready = true
+                    lorieView?.activity?.onConnectionChanged = Runnable {
+                        mainHandler.post { lorieView?.resizeDisplay(lastW, lastH) }
+                    }
+                    lorieView?.attachFd(pfd.detachFd())
+                    syncSurfaces()
+                    mainHandler.postDelayed({ lorieView?.resizeDisplay(lastW, lastH) }, 300)
+                    statusText = "X11 :0"
+                    launchDesktopWhenReady()
+                }
+            }
+        }
+    })
+
+    private fun launchDesktopWhenReady() {
+        if (desktopProc != null && desktopProc?.isAlive == true) return
+        Thread {
+            if (linux.hasDesktop()) {
+                desktopProc = linux.startDesktopBackground()
+                runOnUiThread { statusText = "XFCE4" }
+            } else {
+                runOnUiThread { statusText = "Setup XFCE4 first" }
+            }
+        }.start()
+    }
+
+    private val conn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            serviceMessenger = Messenger(binder)
+            val m = Message.obtain(null, X11Service.MSG_INIT).apply { replyTo = replyMessenger }
+            serviceMessenger?.send(m)
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { serviceMessenger = null; x11Ready = false }
+    }
+
+    private fun sendSurface(what: Int, s: android.view.Surface?) {
+        val m = Message.obtain(null, what).apply { data = Bundle().apply { putParcelable("surface", s) } }
+        runCatching { serviceMessenger?.send(m) }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        linux = LinuxEngine(this)
+        val prefs = getSharedPreferences("camel_cfg", MODE_PRIVATE)
+        bindService(Intent(this, X11Service::class.java), conn, Context.BIND_AUTO_CREATE)
+        Choreographer.getInstance().postFrameCallback(cursorTicker)
+
+        setContent {
+            val scope = rememberCoroutineScope()
+            var trackpad by remember { mutableStateOf(prefs.getBoolean("trackpad", true)) }
+            BackHandler { showSessionMenu = !showSessionMenu }
+
+            Box(Modifier.fillMaxSize().background(Color(0xFF080B14))) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val root = FrameLayout(ctx)
+                        val lv = LorieView(ctx).also { view ->
+                            lorieView = view
+                            view.trackpadMode = trackpad
+                            view.holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(h: SurfaceHolder) { pendingSurface = h.surface; syncSurfaces() }
+                                override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, h2: Int) {
+                                    lastW = w; lastH = h2; pendingSurface = h.surface; syncSurfaces()
+                                }
+                                override fun surfaceDestroyed(h: SurfaceHolder) {
+                                    pendingSurface = null; if (x11Ready) sendSurface(X11Service.MSG_SURFACE, null)
+                                }
+                            })
+                        }
+                        val cv = SurfaceView(ctx).also { c ->
+                            cursorView = c
+                            c.setZOrderMediaOverlay(true)
+                            c.holder.setFormat(PixelFormat.TRANSLUCENT)
+                            c.holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(h: SurfaceHolder) { pendingCursorSurface = h.surface; syncSurfaces() }
+                                override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, h2: Int) { pendingCursorSurface = h.surface; syncSurfaces() }
+                                override fun surfaceDestroyed(h: SurfaceHolder) {
+                                    pendingCursorSurface = null; if (x11Ready) sendSurface(X11Service.MSG_CURSOR_SURFACE, null)
+                                }
+                            })
+                        }
+                        root.addView(lv, FrameLayout.LayoutParams(-1, -1))
+                        root.addView(cv, FrameLayout.LayoutParams(64, 64))
+                        root
+                    }
+                )
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        .background(Color(0x99080B14), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(statusText, color = Color(0xFFE6C15A), fontSize = 11.sp)
+                    TextButton(onClick = { showSessionMenu = true }, contentPadding = PaddingValues(4.dp)) {
+                        Text("MENU", color = Color.White, fontSize = 11.sp)
+                    }
+                }
+
+                if (showSessionMenu) {
+                    AlertDialog(
+                        onDismissRequest = { showSessionMenu = false },
+                        containerColor = Color(0xFF111626), titleContentColor = Color(0xFFE6C15A),
+                        title = { Text("CAMEL OS MENU ($statusText)", fontSize = 16.sp) },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(onClick = {
+                                    showSessionMenu = false
+                                    mainHandler.postDelayed({ lorieView?.showKeyboard() }, 150)
+                                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D253D))) {
+                                    Text("Keyboard", color = Color(0xFFE6C15A))
+                                }
+                                Button(onClick = {
+                                    trackpad = !trackpad; lorieView?.trackpadMode = trackpad
+                                    prefs.edit().putBoolean("trackpad", trackpad).apply()
+                                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D253D))) {
+                                    Text("Input: ${if (trackpad) "Trackpad Cursor" else "Direct Touch"}", color = Color.White)
+                                }
+                                Button(onClick = {
+                                    showSessionMenu = false
+                                    scope.launch(Dispatchers.IO) {
+                                        desktopProc?.destroyForcibly()
+                                        desktopProc = linux.startDesktopBackground()
+                                        statusText = "XFCE4"
+                                    }
+                                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1D253D))) {
+                                    Text("Restart XFCE4", color = Color(0xFF8CE99A))
+                                }
+                                Text(
+                                    linux.readDesktopLog(), color = Color.Gray, fontSize = 10.sp,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 75.dp)
+                                        .background(Color(0xFF080B14), RoundedCornerShape(6.dp))
+                                        .padding(6.dp).verticalScroll(rememberScrollState())
+                                )
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showSessionMenu = false }) { Text("Resume", color = Color(0xFFE6C15A)) } },
+                        dismissButton = { TextButton(onClick = { finish() }) { Text("Exit to Menu", color = Color.White) } }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        Choreographer.getInstance().removeFrameCallback(cursorTicker)
+        desktopProc?.destroyForcibly()
+        linux.stopDesktop()
+        lorieView?.destroyNative()
+        runCatching { unbindService(conn) }
+        super.onDestroy()
+    }
+}

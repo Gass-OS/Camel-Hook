@@ -1,0 +1,328 @@
+package com.camelos.app
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+object CamelNative {
+    init { System.loadLibrary("camel_core") }
+    external fun getRuntimeInfo(): String
+    external fun initIpcProbe(sockPath: String): String
+    external fun onSurfaceCreated(surface: android.view.Surface)
+    external fun onTouchEvent(x: Int, y: Int)
+    external fun onSurfaceDestroyed()
+    external fun startAudio(pipePath: String): String
+    external fun stopAudio()
+}
+
+private val NavyBg = Color(0xFF080B14)
+private val CardBg = Color(0xFF111626)
+private val Gold = Color(0xFFE6C15A)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("camel_cfg", MODE_PRIVATE)
+        val runtimeInfo = CamelNative.getRuntimeInfo()
+
+        setContent {
+            val linuxEngine = remember { LinuxEngine(this@MainActivity) }
+            val winEngine = remember { WindowsEngine(this@MainActivity) }
+            val clipboard = LocalClipboardManager.current
+            val scope = rememberCoroutineScope()
+            var booted by remember { mutableStateOf(false) }
+            var screen by remember { mutableStateOf("menu") }
+            var showExitDialog by remember { mutableStateOf(false) }
+            var isBusy by remember { mutableStateOf(false) }
+            var linuxOutput by remember { mutableStateOf(linuxEngine.statusSummary()) }
+            var winOutput by remember { mutableStateOf(winEngine.statusSummary()) }
+            var wineLogText by remember { mutableStateOf(winEngine.readWineLog()) }
+            var linuxCmd by remember { mutableStateOf("uname -a && cat /etc/os-release | head -n 2") }
+            var translator by remember { mutableStateOf(prefs.getString("cpu", "FEX")!!) }
+            var wineMode by remember { mutableStateOf(prefs.getString("wine_mode", "GLibC")!!) }
+            var gfx by remember { mutableStateOf(prefs.getString("gfx", "Default Mesa")!!) }
+            var trackpad by remember { mutableStateOf(prefs.getBoolean("trackpad", true)) }
+            var res by remember { mutableStateOf(prefs.getString("res", "Native")!!) }
+
+            val appendLinux: (String) -> Unit = { line ->
+                runOnUiThread {
+                    val next = if (linuxOutput.isEmpty()) line else "$linuxOutput\n$line"
+                    linuxOutput = if (next.length > 16000) next.takeLast(16000) else next
+                }
+            }
+            val appendWin: (String) -> Unit = { line ->
+                runOnUiThread {
+                    val next = if (winOutput.isEmpty()) line else "$winOutput\n$line"
+                    winOutput = if (next.length > 16000) next.takeLast(16000) else next
+                }
+            }
+
+            val pickWcp = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) {
+                    isBusy = true; winOutput = "Importing package..."
+                    scope.launch {
+                        runCatching { winEngine.importPackage(uri, appendWin) }.onFailure { appendWin("ERR: $it") }
+                        isBusy = false
+                    }
+                }
+            }
+            val pickExe = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) {
+                    val exe = winEngine.copyExeFromUri(uri, "launch_app.exe")
+                    if (exe != null) {
+                        startActivity(Intent(this@MainActivity, DisplayActivity::class.java)
+                            .putExtra("wine_cmd", exe.absolutePath))
+                    }
+                }
+            }
+
+            
+            val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+                    if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) wineLogText = winEngine.readWineLog()
+                }
+                lifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+            }
+            BackHandler(enabled = booted) { if (screen != "menu") screen = "menu" else showExitDialog = true }
+
+            Surface(Modifier.fillMaxSize(), color = NavyBg) {
+                if (!booted) {
+                    CamelSplash { booted = true }
+                } else if (screen == "linux") {
+                    val logScroll = rememberScrollState()
+                    LaunchedEffect(linuxOutput) { logScroll.animateScrollTo(logScroll.maxValue) }
+
+                    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Text("LINUX ENGINE (TRIXIE)", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            OutlinedButton(onClick = { screen = "menu" }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                                Text("Back", color = Gold, maxLines = 1, softWrap = false)
+                            }
+                        }
+                        Text(linuxEngine.statusSummary(), color = Color(0xFF8CE99A), fontSize = 12.sp)
+                        if (isBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Gold, trackColor = CardBg)
+
+                        OutlinedTextField(
+                            value = linuxCmd, onValueChange = { linuxCmd = it },
+                            label = { Text("Command") }, modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                                focusedBorderColor = Gold, unfocusedBorderColor = Color.Gray,
+                                focusedLabelColor = Gold, unfocusedLabelColor = Color.Gray
+                            )
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = !isBusy,
+                                onClick = {
+                                    isBusy = true; linuxOutput = "Starting Debian Trixie + XFCE4..."
+                                    scope.launch {
+                                        runCatching { linuxEngine.setupDebianDesktop(appendLinux) }.onFailure { appendLinux("ERROR: $it") }
+                                        isBusy = false
+                                    }
+                                },
+                                modifier = Modifier.weight(1.4f), colors = ButtonDefaults.buttonColors(containerColor = CardBg)
+                            ) { Text("Setup Trixie XFCE4", color = Gold, maxLines = 1, softWrap = false, fontSize = 12.sp) }
+
+                            Button(
+                                enabled = !isBusy,
+                                onClick = {
+                                    isBusy = true; linuxOutput = "$ $linuxCmd"
+                                    scope.launch {
+                                        runCatching { linuxEngine.runInProotStreaming(linuxCmd, appendLinux) }.onFailure { appendLinux("ERROR: $it") }
+                                        isBusy = false
+                                    }
+                                },
+                                modifier = Modifier.weight(0.8f), colors = ButtonDefaults.buttonColors(containerColor = Gold)
+                            ) { Text("Run", color = NavyBg, maxLines = 1, softWrap = false) }
+
+                            OutlinedButton(
+                                onClick = { clipboard.setText(AnnotatedString(linuxOutput)) },
+                                modifier = Modifier.weight(0.9f), contentPadding = PaddingValues(horizontal = 6.dp)
+                            ) { Text("Copy", color = Color.LightGray, maxLines = 1, softWrap = false, fontSize = 12.sp) }
+                        }
+                        Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                            SelectionContainer {
+                                Text(linuxOutput, color = Color.LightGray, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.fillMaxSize().padding(12.dp).verticalScroll(logScroll))
+                            }
+                        }
+                    }
+                } else if (screen == "windows") {
+                    val logScroll = rememberScrollState()
+                    LaunchedEffect(winOutput) { logScroll.animateScrollTo(logScroll.maxValue) }
+
+                    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Text("WINDOWS ENGINE (BIONIC)", color = Gold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            OutlinedButton(onClick = { screen = "menu" }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                                Text("Back", color = Gold, maxLines = 1, softWrap = false)
+                            }
+                        }
+                        Text(winEngine.statusSummary(), color = Color(0xFF8CE99A), fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Mode:", color = Color.LightGray, fontSize = 12.sp)
+                            listOf("GLibC" to "Debian Wine", "Bionic" to "Bionic (.WCP)").forEach { (id, lbl) ->
+                                FilterChip(selected = wineMode == id, onClick = {
+                                    wineMode = id; prefs.edit().putString("wine_mode", id).apply()
+                                }, label = { Text(lbl, fontSize = 11.sp) })
+                            }
+                        }
+                        if (isBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Gold, trackColor = CardBg)
+
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = !isBusy,
+                                onClick = {
+                                    isBusy = true; winOutput = "Installing Proton 11 ARM64EC + FEX + DXVK..."
+                                    scope.launch {
+                                        runCatching { if (wineMode == "GLibC") winEngine.installHangoverInDebian(appendWin) else winEngine.autoInstallProtonFexDxvk(appendWin) }
+                                            .onFailure { appendWin("ERROR: ${it.message}\n${it.stackTraceToString().take(400)}") }
+                                        isBusy = false
+                                    }
+                                },
+                                modifier = Modifier.weight(1.3f), colors = ButtonDefaults.buttonColors(containerColor = Gold)
+                            ) { Text(if (wineMode == "GLibC") "Install Hangover (Debian)" else "Install Bionic .WCP", color = NavyBg, maxLines = 1, softWrap = false, fontSize = 12.sp) }
+
+                            OutlinedButton(
+                                enabled = !isBusy,
+                                onClick = { pickWcp.launch(arrayOf("*/*")) },
+                                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) { Text("Import .WCP", color = Gold, maxLines = 1, softWrap = false, fontSize = 12.sp) }
+                        }
+
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = !isBusy && (winEngine.wineBin() != null || winEngine.debianWineBin() != null),
+                                onClick = { pickExe.launch(arrayOf("*/*")) },
+                                modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = CardBg)
+                            ) { Text("Run .EXE", color = Color(0xFF8CE99A), maxLines = 1, softWrap = false) }
+
+                            Button(
+                                enabled = !isBusy && (winEngine.wineBin() != null || winEngine.debianWineBin() != null),
+                                onClick = {
+                                    startActivity(Intent(this@MainActivity, DisplayActivity::class.java).putExtra("wine_cmd", "winecfg"))
+                                },
+                                modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = CardBg)
+                            ) { Text("WineCfg", color = Color.White, maxLines = 1, softWrap = false) }
+
+                            Button(
+                                enabled = !isBusy && (winEngine.wineBin() != null || winEngine.debianWineBin() != null),
+                                onClick = {
+                                    startActivity(Intent(this@MainActivity, DisplayActivity::class.java).putExtra("wine_cmd", "explorer"))
+                                },
+                                modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = CardBg)
+                            ) { Text("Explorer", color = Color.White, maxLines = 1, softWrap = false) }
+                            OutlinedButton(onClick = { wineLogText = winEngine.readWineLog(); clipboard.setText(AnnotatedString(wineLogText)) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Log", color = Gold, maxLines = 1, softWrap = false) }
+                        }
+
+                        Card(Modifier.fillMaxWidth().weight(1f), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                            SelectionContainer {
+                                Text(
+                                    "$winOutput\n\n--- wine.log ---\n$wineLogText",
+                                    color = Color.LightGray, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.fillMaxSize().padding(12.dp).verticalScroll(logScroll)
+                                )
+                            }
+                        }
+                    }
+                } else if (screen == "settings") {
+                    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("SYSTEM SETTINGS", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("CPU Translator: $translator", color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("FEX", "Box64/Box86").forEach { opt ->
+                                FilterChip(selected = translator == opt, onClick = {
+                                    translator = opt; prefs.edit().putString("cpu", opt).apply()
+                                }, label = { Text(opt) })
+                            }
+                        }
+                        Text("Graphics Backend: $gfx", color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Default Mesa", "KGSL Freedreno", "VirGL").forEach { opt ->
+                                FilterChip(selected = gfx == opt, onClick = {
+                                    gfx = opt; prefs.edit().putString("gfx", opt).apply()
+                                }, label = { Text(opt) })
+                            }
+                        }
+                        Text("Pointer Mode:", color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(true to "Trackpad Cursor", false to "Direct Touch").forEach { (isPad, label) ->
+                                FilterChip(selected = trackpad == isPad, onClick = {
+                                    trackpad = isPad; prefs.edit().putBoolean("trackpad", isPad).apply()
+                                }, label = { Text(label) })
+                            }
+                        }
+                        Text("Display Resolution: $res", color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Native", "1080p", "720p").forEach { opt ->
+                                FilterChip(selected = res == opt, onClick = {
+                                    res = opt; prefs.edit().putString("res", opt).apply()
+                                }, label = { Text(opt) })
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Button(onClick = { screen = "menu" }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                            Text("Back to Menu", color = NavyBg)
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("CAMEL OS", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text("$runtimeInfo | $translator | $gfx", color = Color(0xFF8CE99A), fontSize = 12.sp)
+                        listOf(
+                            Triple("Launch Unified Desktop", "Debian Trixie XFCE4 + X11", {
+                                startActivity(Intent(this@MainActivity, DisplayActivity::class.java).putExtra("gfx", gfx))
+                            }),
+                            Triple("Linux Engine (PRoot)", "Debian 13 Trixie ARM64", { screen = "linux" }),
+                            Triple("Windows Engine (Wine)", "Proton ARM64EC + $translator + DXVK", { wineLogText = winEngine.readWineLog(); screen = "windows" }),
+                            Triple("System Settings", "CPU Translator, Vulkan & Pointer", { screen = "settings" })
+                        ).forEach { (title, sub, action) ->
+                            Card(Modifier.fillMaxWidth().clickable { action() }, colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(title, color = Gold, fontWeight = FontWeight.SemiBold)
+                                    Text(sub, color = Color.Gray, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showExitDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showExitDialog = false },
+                        containerColor = CardBg, titleContentColor = Gold,
+                        title = { Text("Exit CAMEL OS?") },
+                        text = { Text("Close Camel OS?", color = Color.LightGray) },
+                        confirmButton = { TextButton(onClick = { finish() }) { Text("Exit", color = Gold) } },
+                        dismissButton = { TextButton(onClick = { showExitDialog = false }) { Text("Cancel", color = Color.White) } }
+                    )
+                }
+            }
+        }
+    }
+}

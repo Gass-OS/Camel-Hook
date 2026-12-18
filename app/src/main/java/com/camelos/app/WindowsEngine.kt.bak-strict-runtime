@@ -1,0 +1,398 @@
+package com.camelos.app
+
+import android.content.Context
+import android.net.Uri
+import android.system.Os
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+
+class WindowsEngine(private val ctx: Context) {
+    val wineDir = File(ctx.filesDir, "wine").apply { mkdirs() }
+    val runtimeDir = File(wineDir, "runtime").apply { mkdirs() }
+    val prefixDir = File(wineDir, "prefix").apply { mkdirs() }
+    val appsDir = File(wineDir, "apps").apply { mkdirs() }
+    val tmpDir = File(ctx.filesDir, "tmp").apply { mkdirs() }
+    val libsDir = File(wineDir, "libs").apply { mkdirs() }
+
+    fun ensureBionicLibs() {
+        val marker = File(libsDir, ".v3_done")
+        if (!marker.exists()) {
+            val list = ctx.assets.list("wine_libs") ?: emptyArray()
+            for (name in list) {
+                val out = File(libsDir, name)
+                ctx.assets.open("wine_libs/$name").use { ins -> FileOutputStream(out).use { ins.copyTo(it) } }
+                runCatching { Os.chmod(out.absolutePath, 493) }
+            }
+            val links = mapOf(
+                "libvulkan.so.1" to "/system/lib64/libvulkan.so",
+                "libfreetype.so.6" to "libfreetype.so",
+                "libfontconfig.so.1" to "libfontconfig.so",
+                "libX11.so.6" to "libX11.so",
+                "libXext.so.6" to "libXext.so",
+                "libXrender.so.1" to "libXrender.so",
+                "libXrandr.so.2" to "libXrandr.so",
+                "libXcursor.so.1" to "libXcursor.so",
+                "libXfixes.so.3" to "libXfixes.so",
+                "libXi.so.6" to "libXi.so",
+                "libXxf86vm.so.1" to "libXxf86vm.so",
+                "libXcomposite.so.1" to "libXcomposite.so",
+                "libXdamage.so.1" to "libXdamage.so",
+                "libXinerama.so.1" to "libXinerama.so",
+                "libxcb.so.1" to "libxcb.so",
+                "libXau.so.6" to "libXau.so",
+                "libXdmcp.so.6" to "libXdmcp.so"
+            )
+            links.forEach { (lnk, target) ->
+                val f = File(libsDir, lnk)
+                runCatching { Files.deleteIfExists(f.toPath()); Os.symlink(target, f.absolutePath) }
+            }
+            marker.writeText("ok")
+            File(libsDir, "fonts.conf").writeText(
+                "<fontconfig><dir>/system/fonts</dir><cachedir>${tmpDir.absolutePath}/fc</cachedir></fontconfig>\n"
+            )
+        }
+    }
+
+    fun debianWineBin(): File? {
+        val f = File(LinuxEngine(ctx).rootfsDir, "usr/bin/wine")
+        return if (f.exists()) f else null
+    }
+
+    fun wineBin(): File? {
+        val exact = listOf(File(runtimeDir, "bin/wine"), File(runtimeDir, "bin/wine64"))
+        return exact.firstOrNull { it.exists() }
+            ?: runtimeDir.walkTopDown().maxDepth(4).firstOrNull { it.name == "wine" && it.isFile }
+    }
+
+    fun isGlibcWine(): Boolean {
+        val w = wineBin() ?: return false
+        return runCatching {
+            val bytes = w.inputStream().use { it.readNBytes(4096) }
+            bytes.decodeToString().contains("ld-linux-aarch64")
+        }.getOrDefault(false)
+    }
+
+    fun hasFex(): Boolean =
+        runtimeDir.walkTopDown().maxDepth(5).any { it.name.contains("fex", ignoreCase = true) && it.extension == "dll" }
+
+    fun hasDxvk(): Boolean = File(prefixDir, "drive_c/windows/system32/d3d11.dll").exists()
+
+    fun statusSummary(): String {
+        val w = when { debianWineBin() != null -> "OK(Debian)"; wineBin() != null -> if (isGlibcWine()) "OK(glibc)" else "OK(bionic)"; else -> "MISSING" }
+        val fex = if (hasFex()) "OK" else "NONE"
+        val pfx = if (File(prefixDir, "system.reg").exists()) "OK" else "NEW"
+        val dx = if (hasDxvk()) "ON" else "OFF"
+        return "Wine:$w | FEX:$fex | Prefix:$pfx | DXVK:$dx"
+    }
+
+    private fun openFollow(urlStr: String): HttpURLConnection {
+        var cur = urlStr
+        for (i in 0 until 6) {
+            val c = (URL(cur).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 15000
+                readTimeout = 60000
+                setRequestProperty("User-Agent", "CamelOS/1.0")
+            }
+            if (c.responseCode in listOf(301, 302, 303, 307, 308)) {
+                val next = c.getHeaderField("Location") ?: return c
+                c.disconnect()
+                cur = if (next.startsWith("http")) next else URL(URL(cur), next).toString()
+                continue
+            }
+            return c
+        }
+        error("Too many redirects")
+    }
+
+    private suspend fun extractArchive(archive: File, dest: File, onLine: (String) -> Unit): Int {
+        dest.mkdirs()
+        val hdr = ByteArray(4)
+        archive.inputStream().use { it.read(hdr) }
+        val isXz = hdr[0] == 0xFD.toByte() && hdr[1] == 0x37.toByte() && hdr[2] == 0x7A.toByte()
+        val isGz = hdr[0] == 0x1F.toByte() && hdr[1] == 0x8B.toByte()
+        val isZst = hdr[0] == 0x28.toByte() && hdr[1] == 0xB5.toByte() && hdr[2] == 0x2F.toByte()
+
+        if (isZst || isXz) {
+            val tmpExt = File(tmpDir, "wcp_ext").apply { deleteRecursively(); mkdirs() }
+            val archName = if (isZst) "pkg_arc.tar.zst" else "pkg_arc.tar.xz"
+            val archInTmp = File(tmpDir, archName)
+            if (archive.absolutePath != archInTmp.absolutePath) archive.copyTo(archInTmp, overwrite = true)
+            val tool = if (isZst) "zstd" else "xz-utils"
+            val flag = if (isZst) "--zstd -xf" else "-xJf"
+            LinuxEngine(ctx).runInProotStreaming(
+                "which ${if (isZst) "zstd" else "xz"} >/dev/null 2>&1 || apt-get install -y $tool; tar $flag /tmp/$archName -C /tmp/wcp_ext",
+                onLine
+            )
+            tmpExt.copyRecursively(dest, overwrite = true)
+            tmpExt.deleteRecursively()
+            archInTmp.delete()
+            return 0
+        }
+
+        val cmd = if (isGz) listOf("/system/bin/tar", "-xzf", archive.absolutePath, "-C", dest.absolutePath)
+        else listOf("/system/bin/tar", "-xf", archive.absolutePath, "-C", dest.absolutePath)
+        val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().forEachLine { onLine(it) }
+        return p.waitFor()
+    }
+
+    private suspend fun installStagedPackage(stage: File, onLine: (String) -> Unit) {
+        val sys32 = File(prefixDir, "drive_c/windows/system32").apply { mkdirs() }
+        val syswow = File(prefixDir, "drive_c/windows/syswow64").apply { mkdirs() }
+        val hasWineBin = stage.walkTopDown().maxDepth(4).any { it.name == "wine" && it.isFile }
+        val hasD3d = stage.walkTopDown().maxDepth(4).any { it.name.equals("d3d11.dll", true) }
+        val hasFex = stage.walkTopDown().maxDepth(4).any { it.name.contains("fex", true) && it.extension == "dll" }
+
+        if (hasWineBin) {
+            onLine("Installing Wine runtime...")
+            val wineRoot = stage.walkTopDown().maxDepth(3).firstOrNull { File(it, "bin/wine").exists() } ?: stage
+            wineRoot.copyRecursively(runtimeDir, overwrite = true)
+            runtimeDir.walkTopDown().filter { it.isFile }.forEach {
+                if (it.parentFile?.name == "bin" || it.extension == "so" || it.name.contains(".so.")) {
+                    runCatching { Os.chmod(it.absolutePath, 493) }
+                }
+            }
+            val pfxPack = File(runtimeDir, "prefixPack.txz")
+            if (pfxPack.exists() && !File(prefixDir, "system.reg").exists()) {
+                onLine("Extracting Wine prefixPack.txz...")
+                extractArchive(pfxPack, prefixDir, onLine)
+            }
+        }
+        if (hasFex && !hasWineBin) {
+            onLine("Installing FEXCore DLLs...")
+            val aarchWin = File(runtimeDir, "lib/wine/aarch64-windows").apply { mkdirs() }
+            val aarchUnix = File(runtimeDir, "lib/wine/aarch64-unix").apply { mkdirs() }
+            stage.walkTopDown().filter { it.isFile }.forEach { f ->
+                when {
+                    f.extension == "dll" -> {
+                        f.copyTo(File(aarchWin, f.name), overwrite = true)
+                        f.copyTo(File(sys32, f.name), overwrite = true)
+                    }
+                    f.extension == "so" -> {
+                        f.copyTo(File(aarchUnix, f.name), overwrite = true)
+                        runCatching { Os.chmod(File(aarchUnix, f.name).absolutePath, 493) }
+                    }
+                }
+            }
+        }
+        if (hasD3d && !hasWineBin) {
+            onLine("Installing DXVK DLLs...")
+            stage.walkTopDown().filter { it.isFile && it.extension.equals("dll", true) }.forEach { dll ->
+                val target = if (dll.parentFile?.name?.contains("32") == true || dll.parentFile?.name?.contains("wow", true) == true) syswow else sys32
+                dll.copyTo(File(target, dll.name), overwrite = true)
+            }
+        }
+    }
+
+    suspend fun importPackage(uri: Uri, onLine: (String) -> Unit): String = withContext(Dispatchers.IO) {
+        val pkg = File(tmpDir, "import_pkg.bin")
+        val stage = File(tmpDir, "wine_stage").apply { deleteRecursively(); mkdirs() }
+        onLine("Reading package...")
+        ctx.contentResolver.openInputStream(uri)?.use { ins -> FileOutputStream(pkg).use { ins.copyTo(it) } }
+            ?: return@withContext "Failed to open file"
+        extractArchive(pkg, stage, onLine)
+        pkg.delete()
+        installStagedPackage(stage, onLine)
+        stage.deleteRecursively()
+        onLine(statusSummary())
+        statusSummary()
+    }
+
+    suspend fun installHangoverInDebian(onLine: (String) -> Unit): String = withContext(Dispatchers.IO) {
+        onLine("Querying AndreRH/hangover latest release for Debian 13 Trixie...")
+        val relJson = JSONObject(openFollow("https://api.github.com/repos/AndreRH/hangover/releases/latest").inputStream.bufferedReader().readText())
+        val assets = relJson.getJSONArray("assets")
+        var hoUrl: String? = null
+        for (i in 0 until assets.length()) {
+            val n = assets.getJSONObject(i).getString("name")
+            if (n.contains("debian13", true) && n.contains("arm64", true) && n.endsWith(".tar")) {
+                hoUrl = assets.getJSONObject(i).getString("browser_download_url"); break
+            }
+        }
+        requireNotNull(hoUrl) { "No debian13 arm64 .tar found in AndreRH/hangover" }
+        val dl = File(tmpDir, "hangover_trixie.tar")
+        onLine("Downloading Hangover for Debian 13 Trixie...")
+        openFollow(hoUrl).inputStream.use { ins -> FileOutputStream(dl).use { ins.copyTo(it) } }
+        onLine("Extracting & installing Hangover via apt inside Debian...")
+        val res = LinuxEngine(ctx).runInProotStreaming("""
+            export DEBIAN_FRONTEND=noninteractive
+            rm -rf /tmp/ho && mkdir -p /tmp/ho
+            tar -xf /tmp/hangover_trixie.tar -C /tmp/ho
+            apt-get update && apt-get install -y /tmp/ho/*.deb
+            rm -rf /tmp/ho /tmp/hangover_trixie.tar
+            which wine && wine --version
+        """.trimIndent(), onLine)
+        onLine("Done: ${statusSummary()}")
+        res
+    }
+
+    suspend fun autoInstallProtonFexDxvk(onLine: (String) -> Unit): String = withContext(Dispatchers.IO) {
+        val stage = File(tmpDir, "wine_stage")
+        val dl = File(tmpDir, "dl_pkg.bin")
+
+        suspend fun fetchUrl(url: String, label: String) {
+            onLine("Downloading $label...")
+            openFollow(url).inputStream.use { ins -> FileOutputStream(dl).use { ins.copyTo(it) } }
+            stage.deleteRecursively(); stage.mkdirs()
+            onLine("Extracting $label...")
+            extractArchive(dl, stage, onLine)
+            dl.delete()
+            installStagedPackage(stage, onLine)
+            stage.deleteRecursively()
+        }
+
+        if (wineBin() == null) {
+            onLine("Querying GameNative/proton-wine latest release...")
+            val relJson = JSONObject(openFollow("https://api.github.com/repos/GameNative/proton-wine/releases/latest").inputStream.bufferedReader().readText())
+            val assets = relJson.getJSONArray("assets")
+            var wineUrl: String? = null
+            for (i in 0 until assets.length()) {
+                val n = assets.getJSONObject(i).getString("name")
+                if (n.contains("arm64ec", true) && (n.endsWith(".wcp.xz") || n.endsWith(".wcp"))) {
+                    wineUrl = assets.getJSONObject(i).getString("browser_download_url")
+                    if (n.endsWith(".wcp.xz")) break
+                }
+            }
+            requireNotNull(wineUrl) { "No arm64ec.wcp(.xz) found" }
+            fetchUrl(wineUrl, "Proton Wine ARM64EC")
+        }
+
+        onLine("Querying WinlatorWCPHub for FEXCore + DXVK...")
+        val packArr = JSONArray(openFollow("https://raw.githubusercontent.com/Arihany/WinlatorWCPHub/refs/heads/main/pack.json").inputStream.bufferedReader().readText())
+        var fexUrl: String? = null
+        var dxvkUrl: String? = null
+        for (i in 0 until packArr.length()) {
+            val o = packArr.getJSONObject(i)
+            val t = o.optString("type")
+            val v = o.optString("verName")
+            if (t.equals("FEXCore", true) && fexUrl == null) fexUrl = o.optString("remoteUrl")
+            if (t.equals("DXVK", true) && v.contains("arm64ec", true) && dxvkUrl == null) dxvkUrl = o.optString("remoteUrl")
+        }
+        if (fexUrl != null && !hasFex()) fetchUrl(fexUrl, "FEXCore")
+        if (dxvkUrl != null && !hasDxvk()) fetchUrl(dxvkUrl, "DXVK ARM64EC")
+        onLine("Ready: ${statusSummary()}")
+        statusSummary()
+    }
+
+    fun copyExeFromUri(uri: Uri, fallbackName: String = "app.exe"): File? {
+        val out = File(appsDir, fallbackName)
+        ctx.contentResolver.openInputStream(uri)?.use { ins -> FileOutputStream(out).use { ins.copyTo(it) } } ?: return null
+        return out
+    }
+
+    fun launchExe(exeArgs: List<String>, cpu: String = "FEX", dxvk: Boolean = true, mode: String = "Auto"): Process? {
+        val logFile = File(tmpDir, "wine.log")
+        val debWine = debianWineBin()
+        val wine = if (mode == "GLibC" && debWine != null) debWine else wineBin() ?: debWine
+        if (wine == null) {
+            logFile.writeText("ERROR: no Wine installed\n")
+            return null
+        }
+        runCatching { Os.chmod(wine.absolutePath, 493) }
+        val binDir = wine.parentFile!!
+        val root = binDir.parentFile!!
+        binDir.listFiles()?.forEach { if (it.isFile) runCatching { Os.chmod(it.absolutePath, 493) } }
+
+        val isDeb = (debWine != null && wine.absolutePath == debWine.absolutePath)
+        val glibc = isDeb || when (mode) {
+            "GLibC" -> true
+            "Bionic" -> false
+            else -> isGlibcWine()
+        }
+
+        val pb = if (glibc) {
+            val linux = LinuxEngine(ctx)
+            val relWine = if (isDeb) "/usr/bin/wine" else "/opt/wine/" + wine.relativeTo(runtimeDir).path
+            val quotedArgs = exeArgs.joinToString(" ") { arg ->
+                if (arg.startsWith(appsDir.absolutePath)) "\"/opt/wine_apps/${File(arg).name}\""
+                else "\"$arg\""
+            }
+            val fexEnv = if (cpu == "FEX") "export HODLL=libarm64ecfex.dll HODLL64=libarm64ecfex.dll" else "export HODLL=libwowbox64.dll"
+            val dxEnv = if (dxvk) "export WINEDLLOVERRIDES='d3d8,d3d9,d3d10core,d3d11,dxgi=n,b' DXVK_HUD=fps,devinfo" else ""
+            val cmd = """
+                export WINEPREFIX=${if (isDeb) "/root/.wine" else "/opt/wine_prefix"}
+                export LD_LIBRARY_PATH=/opt/wine/lib:/opt/wine/lib64:/opt/wine/lib/wine/aarch64-unix:/usr/lib/aarch64-linux-gnu
+                export PATH=/opt/wine/bin:/usr/local/bin:/usr/bin:/bin
+                export PULSE_SERVER=unix:/tmp/pa.sock
+                export WINEESYNC=1 WINE_FAST_YIELD=1 LC_ALL=C.UTF-8
+                $fexEnv
+                $dxEnv
+                exec "$relWine" $quotedArgs
+            """.trimIndent()
+            ProcessBuilder(
+                File(linux.nativeDir, "libproot.so").absolutePath,
+                "--link2symlink", "--kill-on-exit", "-L", "-0",
+                "-r", linux.rootfsDir.canonicalPath,
+                "-b", "/dev", "-b", "/proc", "-b", "/sys",
+                "-b", "/dev/urandom:/dev/random",
+                "-b", "${linux.shmDir.canonicalPath}:/dev/shm",
+                "-b", "${tmpDir.canonicalPath}:/tmp",
+                "-b", "${runtimeDir.canonicalPath}:/opt/wine",
+                "-b", "${prefixDir.canonicalPath}:/opt/wine_prefix",
+                "-b", "${appsDir.canonicalPath}:/opt/wine_apps",
+                "-w", "/root",
+                "/bin/sh", "-c", cmd
+            ).apply {
+                environment().apply {
+                    put("PROOT_TMP_DIR", tmpDir.absolutePath)
+                    put("PROOT_L2S_DIR", "${linux.rootfsDir.canonicalPath}/.l2s")
+                    put("PROOT_NO_SECCOMP", "1")
+                    put("PROOT_LOADER", File(linux.nativeDir, "libproot_loader.so").absolutePath)
+                    put("PROOT_LOADER_32", File(linux.nativeDir, "libproot_loader32.so").absolutePath)
+                    put("LD_LIBRARY_PATH", linux.nativeDir.absolutePath)
+                    put("DISPLAY", ":0")
+                    put("HOME", "/root")
+                }
+            }
+        } else {
+            ensureBionicLibs()
+            ProcessBuilder(listOf(wine.absolutePath) + exeArgs).apply {
+                environment().apply {
+                    put("WINEPREFIX", prefixDir.absolutePath)
+                    put("WINELOADER", wine.absolutePath)
+                    File(binDir, "wineserver").takeIf { it.exists() }?.let { put("WINESERVER", it.absolutePath) }
+                    put("LD_LIBRARY_PATH", "${libsDir.absolutePath}:${root.absolutePath}/lib:${root.absolutePath}/lib64:${root.absolutePath}/lib/wine/aarch64-unix:/system/lib64:/vendor/lib64")
+                    put("FONTCONFIG_FILE", "${libsDir.absolutePath}/fonts.conf")
+                    put("ANDROID_DATA", "/data")
+                    put("ANDROID_ROOT", "/system")
+                    put("PATH", "${binDir.absolutePath}:/system/bin")
+                    put("TMPDIR", tmpDir.absolutePath)
+                    put("HOME", wineDir.absolutePath)
+                    put("DISPLAY", ":0")
+                    put("PULSE_SERVER", "unix:${tmpDir.absolutePath}/pa.sock")
+                    put("WINEESYNC", "1")
+                    put("WINE_FAST_YIELD", "1")
+                    put("LC_ALL", "C.UTF-8")
+                    put("WINEDLLPATH", "${root.absolutePath}/lib/wine")
+                    put("WINEDEBUG", "err+all,warn+font,warn+x11drv,warn+module")
+                    
+                    if (cpu == "FEX") {
+                        put("HODLL", "libarm64ecfex.dll")
+                        put("HODLL64", "libarm64ecfex.dll")
+                    }
+                    if (dxvk) {
+                        put("WINEDLLOVERRIDES", "d3d8,d3d9,d3d10core,d3d11,dxgi=n,b")
+                        put("DXVK_HUD", "fps,devinfo")
+                    }
+                }
+            }
+        }
+        logFile.writeText("Launching (${if (glibc) "glibc-PRoot" else "Bionic"}): ${wine.absolutePath} ${exeArgs.joinToString(" ")}\nlibs=${libsDir.list()?.size}\n")
+        pb.redirectErrorStream(true)
+        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))
+        return pb.start()
+    }
+
+    fun readWineLog(): String {
+        val f = File(tmpDir, "wine.log")
+        return if (f.exists()) f.readLines().take(35).joinToString("\n") else "No wine.log yet"
+    }
+}

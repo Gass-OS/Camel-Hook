@@ -1,0 +1,155 @@
+package com.camelos.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+object CamelNative {
+    init {
+        System.loadLibrary("camel_core")
+    }
+
+    external fun getRuntimeInfo(): String
+}
+
+private val NavyBg = Color(0xFF080B14)
+private val CardBg = Color(0xFF111626)
+private val Gold = Color(0xFFE6C15A)
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val runtimeInfo = runCatching {
+            CamelNative.getRuntimeInfo()
+        }.getOrElse {
+            "Native Core unavailable: ${it.message}"
+        }
+
+        setContent {
+
+            var booted by remember {
+                mutableStateOf(false)
+            }
+
+            LaunchedEffect(Unit) {
+                delay(1500)
+                booted = true
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = NavyBg
+            ) {
+
+                if (!booted) {
+
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+
+                        Text(
+                            "CAMEL OS",
+                            color = Gold,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 4.sp
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Text(
+                            "One System. One Ecosystem.",
+                            color = Color.LightGray,
+                            fontSize = 13.sp
+                        )
+
+                        Spacer(Modifier.height(24.dp))
+
+                        CircularProgressIndicator(
+                            color = Gold,
+                            strokeWidth = 2.dp
+                        )
+                    }
+
+                } else {
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+
+                        Text(
+                            "CAMEL OS",
+                            color = Gold,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            runtimeInfo,
+                            color = Color(0xFF8CE99A),
+                            fontSize = 12.sp
+                        )
+
+                        listOf(
+                            "Launch Unified Desktop" to
+                                "Single Surface X11 + WM (Step 2-3)",
+
+                            "Linux Engine (PRoot)" to
+                                "Debian / Ubuntu / Arch ARM64",
+
+                            "Windows Engine (Wine)" to
+                                "FEX / Box64 + DXVK",
+
+                            "System Settings" to
+                                "Graphics, CPU Translator, Audio"
+
+                        ).forEach { (title, sub) ->
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = CardBg
+                                )
+                            ) {
+
+                                Column(
+                                    modifier = Modifier.padding(16.dp)
+                                ) {
+
+                                    Text(
+                                        title,
+                                        color = Gold,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+
+                                    Text(
+                                        sub,
+                                        color = Color.Gray,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

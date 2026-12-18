@@ -1,0 +1,330 @@
+package com.winlator.xenvironment.components;
+
+import android.content.Context;
+import android.os.Process;
+import android.system.Os;
+
+import com.winlator.core.Callback;
+import com.winlator.core.EnvVars;
+import com.winlator.core.TarCompressorUtils;
+import com.winlator.xconnector.UnixSocketConfig;
+import com.winlator.xenvironment.EnvironmentComponent;
+import com.winlator.xenvironment.RootFS;
+
+import java.io.File;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+
+public class BionicWineLauncherComponent extends EnvironmentComponent {
+    private final String bionicCmd;
+    private final String screenSize;
+    private final EnvVars extraEnvVars;
+    private Callback<Integer> terminationCallback;
+    private int pid = -1;
+    private java.lang.Process proc;
+
+    public BionicWineLauncherComponent(String bionicCmd, String screenSize, EnvVars extraEnvVars) {
+        this.bionicCmd = bionicCmd;
+        this.screenSize = screenSize;
+        this.extraEnvVars = extraEnvVars;
+    }
+
+    private static File installA8xxTurnipDriver(Context ctx) throws java.io.IOException {
+        String driverId = "Mesa Turnip v27.0.0-20261125-r2-A8xx";
+        File componentDir = new File(ctx.getFilesDir(),
+                "installed_components/adrenotools_driver");
+        File driverDir = new File(componentDir, driverId);
+        File driverLib = new File(driverDir, "libvulkan_freedreno.so");
+        File meta = new File(driverDir, "meta.json");
+
+        if (!driverDir.isDirectory() && !driverDir.mkdirs()) {
+            throw new java.io.IOException("Cannot create A8xx driver directory: " + driverDir);
+        }
+
+        if (!driverLib.isFile() || driverLib.length() == 0 ||
+                !meta.isFile() || meta.length() == 0) {
+            String[] assets = {
+                    "adrenotools_a8xx/libvulkan_freedreno.so",
+                    "adrenotools_a8xx/meta.json"
+            };
+
+            for (String asset : assets) {
+                String filename = asset.substring(asset.lastIndexOf('/') + 1);
+                File output = new File(driverDir, filename);
+
+                try (java.io.InputStream in = ctx.getAssets().open(asset);
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(output)) {
+                    byte[] buffer = new byte[32768];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, count);
+                    }
+                    out.getFD().sync();
+                }
+            }
+        }
+
+        if (!driverLib.isFile() || driverLib.length() == 0 ||
+                !meta.isFile() || meta.length() == 0) {
+            throw new java.io.IOException("A8xx Turnip driver installation is incomplete");
+        }
+
+        try {
+            Os.chmod(driverLib.getAbsolutePath(), 493);
+        } catch (Throwable ignored) {}
+
+        return driverDir;
+    }
+
+
+    private static void installBionicDxvk(Context ctx, File prefixDir) {
+        File windowsDir = new File(prefixDir, "drive_c/windows");
+        File marker = new File(prefixDir, ".camel_dxvk_2.4.1_installed");
+        File d3d11 = new File(windowsDir, "system32/d3d11.dll");
+        File dxgi = new File(windowsDir, "system32/dxgi.dll");
+
+        if (marker.isFile() && d3d11.isFile() && dxgi.isFile()) return;
+
+        if (!windowsDir.isDirectory() && !windowsDir.mkdirs()) {
+            throw new IllegalStateException("Cannot create Bionic Wine windows directory");
+        }
+
+        boolean extracted = TarCompressorUtils.extract(
+                TarCompressorUtils.Type.ZSTD,
+                ctx,
+                "dxwrapper/dxvk-2.4.1.tzst",
+                windowsDir
+        );
+
+        if (!extracted) {
+            throw new IllegalStateException("Failed to install DXVK 2.4.1 into Bionic Wine prefix");
+        }
+
+        try (java.io.FileWriter writer = new java.io.FileWriter(marker)) {
+            writer.write("DXVK 2.4.1 installed");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("Cannot write Bionic DXVK installation marker", e);
+        }
+    }
+
+    public void setTerminationCallback(Callback<Integer> terminationCallback) {
+        this.terminationCallback = terminationCallback;
+    }
+
+    @Override
+    public void start() {
+        stop();
+        Context ctx = environment.getContext();
+        RootFS rootFS = environment.getRootFS();
+        File rootDir = rootFS.getRootDir();
+
+        File libsDir = new File(ctx.getFilesDir(), "winlator/libs");
+        if (!libsDir.isDirectory()) libsDir.mkdirs();
+        File marker = new File(libsDir, ".v11_done");
+        if (!marker.exists() || !new File(libsDir, "libGLX_mesa.so.0").exists()) {
+            try {
+                String[] list = ctx.getAssets().list("wine_libs");
+                if (list != null) {
+                    byte[] buf = new byte[16384];
+                    for (String name : list) {
+                        File out = new File(libsDir, name);
+                        if (out.exists() || java.nio.file.Files.isSymbolicLink(out.toPath())) out.delete();
+                        try (java.io.InputStream ins = ctx.getAssets().open("wine_libs/" + name);
+                             java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+                            int n;
+                            while ((n = ins.read(buf)) > 0) fos.write(buf, 0, n);
+                        }
+                        try { Os.chmod(out.getAbsolutePath(), 493); } catch (Throwable ignored) {}
+                    }
+                }
+                String[][] links = {
+                    {"libfreetype.so.6", "libfreetype.so"}, {"libfontconfig.so.1", "libfontconfig.so"},
+                    {"libX11.so.6", "libX11.so"}, {"libXext.so.6", "libXext.so"},
+                    {"libXrender.so.1", "libXrender.so"}, {"libXrandr.so.2", "libXrandr.so"},
+                    {"libXcursor.so.1", "libXcursor.so"}, {"libXfixes.so.3", "libXfixes.so"},
+                    {"libXi.so.6", "libXi.so"}, {"libXxf86vm.so.1", "libXxf86vm.so"},
+                    {"libXcomposite.so.1", "libXcomposite.so"}, {"libXdamage.so.1", "libXdamage.so"},
+                    {"libXinerama.so.1", "libXinerama.so"}, {"libxcb.so.1", "libxcb.so"},
+                    {"libXau.so.6", "libXau.so"}, {"libXdmcp.so.6", "libXdmcp.so"},
+                    {"zink_dri.so", "libdril_dri.so"}, {"kgsl_dri.so", "libdril_dri.so"},
+                    {"swrast_dri.so", "libdril_dri.so"}
+                };
+                for (String[] l : links) {
+                    try {
+                        File f = new File(libsDir, l[0]);
+                        if (f.exists()) f.delete();
+                        Os.symlink(l[1], f.getAbsolutePath());
+                    } catch (Throwable ignored) {}
+                }
+                try (java.io.FileWriter fw = new java.io.FileWriter(new File(libsDir, "freedreno_icd.json"))) {
+                    fw.write("{\"file_format_version\":\"1.0.1\",\"ICD\":{\"library_path\":\"" + libsDir.getAbsolutePath() + "/libvulkan_freedreno.so\",\"api_version\":\"1.4.359\"}}");
+                }
+                try (java.io.FileWriter fw = new java.io.FileWriter(marker)) { fw.write("ok"); }
+            } catch (Throwable ignored) {}
+        }
+
+        // Point dataDir/t -> rootFS/tmp so patched libX11.so/libxcb.so connect to XServerComponent
+        try {
+            File tLink = new File(ctx.getDataDir(), "t");
+            if (tLink.exists()) tLink.delete();
+            Os.symlink(rootFS.getTmpDir().getAbsolutePath(), tLink.getAbsolutePath());
+        } catch (Throwable ignored) {}
+
+        File baseDir = new File(ctx.getFilesDir(), "winlator");
+        File wineDir = new File(baseDir, "wine");
+        File prefixDir = new File(baseDir, "prefix");
+        installBionicDxvk(ctx, prefixDir);
+        File logDir = new File(ctx.getFilesDir(), "tmp");
+        if (!logDir.isDirectory()) logDir.mkdirs();
+        File logFile = new File(logDir, "wine.log");
+
+        File wine = new File(wineDir, "bin/wine");
+        if (!wine.exists()) wine = new File(wineDir, "bin/wine64");
+        File binDir = wine.getParentFile();
+        File unixDir = new File(wineDir, "lib/wine/aarch64-unix");
+
+        String targetExe;
+        if ("desktop".equals(bionicCmd)) {
+            targetExe = "C:\\windows\\system32\\winefile.exe";
+        } else if ("winecfg".equals(bionicCmd)) {
+            targetExe = "C:\\windows\\system32\\winecfg.exe";
+        } else {
+            targetExe = bionicCmd;
+        }
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(wine.getAbsolutePath());
+        cmd.add("C:\\windows\\system32\\explorer.exe");
+        cmd.add("/desktop=CAMEL," + screenSize);
+        cmd.add(targetExe);
+
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            Map<String, String> env = pb.environment();
+            if (extraEnvVars != null) {
+                for (String k : extraEnvVars) env.put(k, extraEnvVars.get(k));
+            }
+            env.put("WINEPREFIX", prefixDir.getAbsolutePath());
+            env.put("WINELOADER", wine.getAbsolutePath());
+            env.put("WINELOADERNOEXEC", "1");
+            File ws = new File(binDir, "wineserver");
+            if (ws.exists()) env.put("WINESERVER", ws.getAbsolutePath());
+            env.put("WINEDLLPATH", new File(wineDir, "lib/wine").getAbsolutePath());
+            env.put("LD_LIBRARY_PATH", ctx.getApplicationInfo().nativeLibraryDir + ":" + libsDir.getAbsolutePath()
+                    + ":" + unixDir.getAbsolutePath() + ":" + wineDir.getAbsolutePath() + "/lib:"
+                    + wineDir.getAbsolutePath() + "/lib64:/system/lib64:/vendor/lib64");
+            env.put("FONTCONFIG_FILE", libsDir.getAbsolutePath() + "/fonts.conf");
+            env.put("VK_ICD_FILENAMES", libsDir.getAbsolutePath() + "/wrapper_icd.aarch64.json");
+            env.put("VK_DRIVER_FILES", libsDir.getAbsolutePath() + "/wrapper_icd.aarch64.json");
+            env.put("WRAPPER_VK_VERSION", "1.3.128");
+            env.put("WRAPPER_RESOURCE_TYPE", "auto");
+            env.put("WRAPPER_DISABLE_PRESENT_WAIT", "0");
+            env.put("MESA_VK_WSI_PRESENT_MODE", "mailbox");
+            env.put("WRAPPER_EMULATE_BCN", "1");
+            env.put("WRAPPER_USE_BCN_CACHE", "1");
+            env.put("WRAPPER_BCN_GPU", "0");
+            env.put("GALLIUM_DRIVER", "zink");
+            File a8xxDriverDir = installA8xxTurnipDriver(ctx);
+            env.put("ADRENOTOOLS_DRIVER_PATH",
+                    a8xxDriverDir.getAbsolutePath() + File.separator);
+            env.put("ADRENOTOOLS_HOOKS_PATH",
+                    ctx.getApplicationInfo().nativeLibraryDir);
+            env.put("ADRENOTOOLS_DRIVER_NAME", "libvulkan_freedreno.so");
+            env.put("ANDROID_DATA", "/data");
+            env.put("ANDROID_ROOT", "/system");
+            env.put("PATH", binDir.getAbsolutePath() + ":/system/bin");
+            env.put("WINEPATH", "C:\\windows\\system32;C:\\windows");
+            env.put("TMPDIR", rootFS.getTmpDir().getAbsolutePath());
+            env.put("HOME", baseDir.getAbsolutePath());
+            env.put("DISPLAY", ":0");
+            env.put("ANDROID_SYSVSHM_SERVER", rootDir.getAbsolutePath() + UnixSocketConfig.SYSVSHM_SERVER_PATH);
+            env.put("PULSE_SERVER", "unix:" + rootDir.getAbsolutePath() + UnixSocketConfig.PULSE_SERVER_PATH);
+            env.put("WINEESYNC", "1");
+            env.put("WINE_FAST_YIELD", "1");
+            env.put("HODLL", "libwow64fex.dll");
+            env.put("HODLL64", "libarm64ecfex.dll");
+            env.put("WINEDLLOVERRIDES", "d3d8,d3d9,d3d10core,d3d11,d3d12,d3d12core,dxgi=n,b");
+            env.put("WINEDEBUG", "-all");
+
+            try (java.io.FileWriter fw = new java.io.FileWriter(logFile, false)) {
+                File vkf = new File(libsDir, "libvulkan.so.1");
+                File icdf = new File(libsDir, "wrapper_icd.json");
+                fw.write("vk=" + vkf.length() + "/" + java.nio.file.Files.isSymbolicLink(vkf.toPath()) + " icd=" + icdf.exists() + "\nWinlator XServer + Bionic Wine: " + String.join(" ", cmd) + "\n");
+            } catch (Throwable ignored) {}
+
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile));
+            proc = pb.start();
+            new Thread(() -> {
+                try {
+                    Thread.sleep(15000);
+                    java.lang.Process lc2 = new ProcessBuilder("logcat", "-d", "-t", "3000").redirectErrorStream(true).start();
+                    java.util.ArrayList<String> keep2 = new java.util.ArrayList<>();
+                    try (java.io.BufferedReader br2 = new java.io.BufferedReader(new java.io.InputStreamReader(lc2.getInputStream()))) {
+                        String l2;
+                        while ((l2 = br2.readLine()) != null) {
+                            if (l2.contains("rapper") || l2.contains("drenotools") || l2.contains("ulkan") || l2.contains("DEBUG") || l2.contains("Fatal") || l2.contains("signal") || l2.contains("camelos") || l2.contains("libc")) {
+                                keep2.add(l2);
+                                if (keep2.size() > 40) keep2.remove(0);
+                            }
+                        }
+                    }
+                    try (java.io.FileWriter fw3 = new java.io.FileWriter(logFile, true)) {
+                        fw3.write("\n--- android log after 15s (filtered) ---\n");
+                        for (String k2 : keep2) fw3.write(k2 + "\n");
+                    }
+                } catch (Throwable ignored) {}
+            }).start();
+            try {
+                Field f = proc.getClass().getDeclaredField("pid");
+                f.setAccessible(true);
+                pid = f.getInt(proc);
+                f.setAccessible(false);
+            } catch (Throwable ignored) {}
+
+            Executors.newSingleThreadExecutor().execute(() -> {
+                try {
+                    int status = proc.waitFor();
+                    try {
+                        java.lang.Process lc = new ProcessBuilder("logcat", "-d", "-t", "1500").redirectErrorStream(true).start();
+                        java.util.ArrayList<String> keep = new java.util.ArrayList<>();
+                        try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(lc.getInputStream()))) {
+                            String ln;
+                            while ((ln = br.readLine()) != null) {
+                                if (ln.contains("rapper") || ln.contains("drenotools") || ln.contains("ulkan") || ln.contains("DEBUG") || ln.contains("Fatal") || ln.contains("signal") || ln.contains(" pc ")) {
+                                    keep.add(ln);
+                                    if (keep.size() > 120) keep.remove(0);
+                                }
+                            }
+                        }
+                        try (java.io.FileWriter fw2 = new java.io.FileWriter(logFile, true)) {
+                            fw2.write("\n--- android log (filtered) ---\n");
+                            for (String k : keep) fw2.write(k + "\n");
+                        }
+                    } catch (Throwable ignored) {}
+                    pid = -1;
+                    if (terminationCallback != null) terminationCallback.call(status);
+                } catch (InterruptedException ignored) {}
+            });
+        } catch (Exception e) {
+            try (java.io.FileWriter fw = new java.io.FileWriter(logFile, true)) {
+                fw.write("Bionic LAUNCH ERROR: " + e + "\n");
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    @Override
+    public void stop() {
+        if (pid != -1) {
+            Process.killProcess(pid);
+            pid = -1;
+        }
+        if (proc != null) {
+            proc.destroy();
+            proc = null;
+        }
+    }
+}

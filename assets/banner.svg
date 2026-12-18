@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1220"/>
+      <stop offset="1" stop-color="#1b2135"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f3dc8f"/>
+      <stop offset="0.5" stop-color="#e0c068"/>
+      <stop offset="1" stop-color="#b8923a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.2" cy="0.5" r="0.6">
+      <stop offset="0" stop-color="#e0c068" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#e0c068" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="400" rx="28" fill="url(#bg)"/>
+  <rect width="1280" height="400" rx="28" fill="url(#glow)"/>
+  <rect x="6" y="6" width="1268" height="388" rx="24" fill="none" stroke="url(#gold)" stroke-width="2" opacity="0.7"/>
+
+  <!-- Logo mark -->
+  <g transform="translate(250 200)">
+    <circle r="92" fill="none" stroke="url(#gold)" stroke-width="14" stroke-dasharray="470 110" stroke-linecap="round" transform="rotate(-50)"/>
+    <circle r="52" fill="none" stroke="url(#gold)" stroke-width="10" stroke-dasharray="250 80" stroke-linecap="round" transform="rotate(130)"/>
+    <circle r="14" fill="#f3dc8f"/>
+  </g>
+
+  <!-- Title -->
+  <text x="420" y="190" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="92" font-weight="800" letter-spacing="3" fill="url(#gold)">CAMEL HOOK</text>
+  <text x="1112" y="128" font-family="Arial,sans-serif" font-size="26" fill="#e0c068">™</text>
+  <text x="424" y="238" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="30" letter-spacing="6" fill="#aeb6cc">LINUX · WINE · GAMES — IN ONE APK</text>
+
+  <!-- Chips -->
+  <g font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="20" font-weight="600" fill="#0d1220">
+    <rect x="424" y="278" rx="18" ry="18" width="190" height="42" fill="url(#gold)"/>
+    <text x="519" y="306" text-anchor="middle">Debian 13 Trixie</text>
+    <rect x="630" y="278" rx="18" ry="18" width="190" height="42" fill="url(#gold)"/>
+    <text x="725" y="306" text-anchor="middle">Wine Hangover</text>
+    <rect x="836" y="278" rx="18" ry="18" width="150" height="42" fill="url(#gold)"/>
+    <text x="911" y="306" text-anchor="middle">GPU Accel</text>
+    <rect x="1002" y="278" rx="18" ry="18" width="150" height="42" fill="url(#gold)"/>
+    <text x="1077" y="306" text-anchor="middle">ARM64</text>
+  </g>
+</svg>

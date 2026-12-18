@@ -1,0 +1,12 @@
+build/
+.gradle/
+*.apk
+*.jks
+*.keystore
+_tmp_ks/
+local.properties
+diag*.txt
+rish
+rish_shizuku.dex
+0x*
+app/src/main/assets/wine_libs/libLLVM.so
