@@ -80,6 +80,38 @@ footer{padding:40px 0;border-top:1px solid var(--line);margin-top:100px}.footin{
   background:#15120d; font-size:24px; cursor:pointer;
 }
 
+
+/* CAMEL HOOK EXPANDED PORTAL */
+.portal-nav{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:30px}
+.portal-nav a,.portal-links a,.portal-contact a{color:var(--gold2);text-decoration:none;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:.86rem}
+.portal-nav a:hover,.portal-links a:hover,.portal-contact a:hover{background:rgba(229,189,99,.1)}
+.portal-section{padding:75px 0;border-top:1px solid var(--line)}
+.portal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:28px}
+.portal-card{border:1px solid var(--line);border-radius:17px;padding:21px;background:rgba(255,255,255,.025);min-width:0}
+.portal-card summary{cursor:pointer;list-style:none;color:var(--gold2);font-weight:700;display:flex;align-items:center;gap:12px}
+.portal-card summary::-webkit-details-marker{display:none}
+.portal-card summary:after{content:"＋";margin-left:auto;color:var(--gold)}
+.portal-card[open] summary:after{content:"−"}
+.portal-card p,.portal-card li{color:var(--muted);font-size:.94rem;line-height:1.8}
+.portal-card p{margin-top:14px}
+.portal-card ul{padding-left:20px}
+.portal-icon{font-size:1.5rem}
+.portal-kicker{color:var(--gold);font-size:.73rem;letter-spacing:.14em;text-transform:uppercase}
+.portal-status{display:inline-block;border:1px solid var(--line);border-radius:30px;padding:5px 10px;color:var(--gold2);font-size:.75rem;margin-top:12px}
+.portal-status.available{color:#9de0ac}
+.portal-profile{display:grid;grid-template-columns:145px 1fr;gap:25px;align-items:center;margin-top:25px;padding:25px;border:1px solid var(--line);border-radius:20px;background:rgba(229,189,99,.045)}
+.portal-avatar{width:115px;height:115px;border:1px solid var(--gold);border-radius:50%;display:grid;place-items:center;margin:auto;font-size:3rem}
+.portal-profile h3{font-size:1.7rem;margin:8px 0}
+.portal-profile p,.portal-legal{color:var(--muted);line-height:1.85}
+.portal-links,.portal-contact{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.portal-project{display:flex;flex-direction:column;min-height:180px}
+.portal-project h3{color:var(--gold2);margin:10px 0}
+.portal-project p{font-size:.9rem}
+.portal-project>a{color:var(--gold2);margin-top:auto}
+.portal-note{margin-top:20px;padding:16px;border-left:3px solid var(--gold);background:rgba(229,189,99,.05);color:var(--muted);line-height:1.8}
+.portal-legal h3{color:var(--gold2);margin:24px 0 7px;font-size:1rem}
+@media(max-width:650px){.portal-grid{grid-template-columns:1fr}.portal-profile{grid-template-columns:1fr;text-align:center}.portal-links{justify-content:center}.portal-section{padding:55px 0}}
+
 </style>
 
 <style>
@@ -108,7 +140,7 @@ footer{padding:40px 0;border-top:1px solid var(--line);margin-top:100px}.footin{
 </head>
 <body>
 <canvas id="ambience" aria-hidden="true"></canvas><div class="grain"></div>
-<header class="nav"><div class="wrap navin"><a class="brand" href="#top"><span class="mark">↗</span> CAMEL HOOK™</a><nav class="links"><a href="#features">Features</a><a href="#demo">Demo</a><a href="#engines">Engines</a><a href="#install">Install</a><a href="#docs">Docs</a></nav><a class="navcta" href="https://github.com/Gass-OS/Camel-Hook/releases/download/v1.0/Camel-Hook-v1.0.apk">GET THE APK ↗</a></div></header>
+<header class="nav"><div class="wrap navin"><a class="brand" href="#top"><span class="mark">↗</span> CAMEL HOOK™</a><nav class="links"><a href="#features">Features</a><a href="#demo">Demo</a><a href="#engines">Engines</a><a href="#install">Install</a><a href="#docs">Docs</a><a href="#linux-guide">Linux Guides</a><a href="#linux-roadmap">Roadmap</a><a href="#projects">Projects</a><a href="#developer">Developer</a></nav><a class="navcta" href="https://github.com/Gass-OS/Camel-Hook/releases/download/v1.0/Camel-Hook-v1.0.apk">GET THE APK ↗</a></div></header>
 <main id="top">
 <div class="wrap hero"><div class="reveal"><div class="eyebrow">THE POCKET WORKSTATION</div><h1>Your phone.<br><span>Your world.</span></h1><p class="lead">A complete Linux desktop, Windows compatibility and games — brought together in one powerful Android experience.</p><div class="actions"><a class="btn primary" href="https://github.com/Gass-OS/Camel-Hook/releases/download/v1.0/Camel-Hook-v1.0.apk">↓ Explore releases</a><a class="btn secondary" href="#demo">▶ Watch the demo</a></div><div class="micro">ANDROID · ARM64 · DEBIAN 13 TRIXIE · GPU ACCELERATION</div></div>
 <div class="heroart reveal"><div class="orb"></div><div class="device"><div class="screen"><div class="speaker"></div><div class="screenlogo">CAMEL HOOK</div><div class="screenlabel">LINUX · WINE · GAMES</div><div class="tile"><b>▣ Linux Distro Desktop</b>Debian 13 · GPU accelerated</div><div class="tile"><b>⌘ Linux Terminal Shell</b>Full command-line environment</div><div class="tile"><b>◈ Wine Config</b>Hangover · glibc · bionic</div><div class="tile"><b>♜ Camel Hook Games</b>Play on your phone</div><div class="screenfoot">STATUS: READY TO EXPLORE</div></div></div></div></div>
@@ -261,6 +293,78 @@ footer{padding:40px 0;border-top:1px solid var(--line);margin-top:100px}.footin{
 <details><summary>Why is the APK large?</summary><p>The project bundles a Linux system base, Wine engines and GPU libraries to make setup easier.</p></details>
 <details><summary>Where can I report a problem?</summary><p>Open a GitHub issue with your device model, Android version, engine and the application you tried.</p></details>
 </div></div></section>
+
+<!-- CAMEL HOOK EXPANDED PORTAL -->
+<section class="portal-section" id="portal">
+<div class="wrap">
+<div class="sectionhead reveal">
+<div class="eyebrow">EXPLORE THE CAMEL WORLD</div>
+<h2>More to discover. <span class="gold">More to build.</span></h2>
+<p>Explore Linux guides, the distribution roadmap, projects, games and the developer behind Gass-OS.</p>
+</div>
+<nav class="portal-nav reveal" aria-label="Portal navigation">
+<a href="#linux-guide">Linux guides</a><a href="#linux-roadmap">Linux roadmap</a><a href="#developer">Developer</a><a href="#projects">Projects & games</a><a href="#community">Community</a><a href="#legal">Legal & credits</a>
+</nav>
+</div>
+</section>
+
+<section class="portal-section" id="linux-guide"><div class="wrap">
+<div class="sectionhead reveal"><div class="eyebrow">LEARN YOUR WORKSTATION</div><h2>Your pocket Linux. <span class="gold">Your rules.</span></h2><p>Tap a topic to expand its guide.</p></div>
+<div class="portal-grid">
+<details class="portal-card reveal"><summary><span class="portal-icon">🖥️</span> Linux Desktop</summary><p>Use a graphical Linux desktop environment on Android, with windows, menus, panels and familiar applications.</p><ul><li>Start the available Debian desktop.</li><li>Use a keyboard and mouse when available.</li><li>Adjust display settings to suit your screen.</li><li>Close your session properly when finished.</li></ul><p>Performance depends on the desktop environment, display method and device compatibility.</p></details>
+<details class="portal-card reveal"><summary><span class="portal-icon">⌨️</span> Linux Terminal</summary><p>The terminal gives you access to the Linux command line for managing files, installing software, running scripts and diagnosing problems.</p><ul><li>Navigate directories with shell commands.</li><li>Manage Debian packages with APT.</li><li>Run command-line applications.</li><li>Back up important files before system changes.</li></ul><p>Android storage permissions and container boundaries can affect file access.</p></details>
+<details class="portal-card reveal"><summary><span class="portal-icon">🧰</span> GUI Tools Installer</summary><p>Graphical tools make a workstation easier to use. Depending on the available installer and Debian repositories, you can add applications without building everything from source.</p><ul><li>Check package names before installing.</li><li>Install software from trusted sources.</li><li>Keep enough storage for packages and dependencies.</li><li>Restart the desktop if an application requires it.</li></ul><p>Availability depends on the installer catalogue and ARM64 support.</p></details>
+<details class="portal-card reveal"><summary><span class="portal-icon">📦</span> Packages & Software</summary><p>Debian uses APT to manage packages and dependencies.</p><ul><li>Refresh package information before updates.</li><li>Review package descriptions and changes.</li><li>Avoid mixing incompatible Debian repositories.</li><li>Keep sufficient storage available.</li></ul><p>Use trusted repositories and review system-changing commands.</p></details>
+<details class="portal-card reveal"><summary><span class="portal-icon">⚡</span> GPU & Display</summary><p>Graphics performance depends on the Android device, GPU driver, graphics stack and application. Adreno graphics are a primary acceleration target.</p><ul><li>Driver support varies by GPU generation.</li><li>Some apps may use software rendering.</li><li>Resolution and refresh rate affect performance.</li><li>Vulkan and OpenGL support vary by device.</li></ul><p>Hardware acceleration should be verified on the actual device.</p></details>
+<details class="portal-card reveal"><summary><span class="portal-icon">🪟</span> Windows Compatibility & Wine</summary><p>Wine-based engines provide compatibility layers for running some Windows applications on Linux.</p><ul><li>Compatibility differs between apps and games.</li><li>Engine choice affects performance and stability.</li><li>Some programs require additional runtimes.</li><li>Some online games and anti-cheat systems may not work.</li></ul><p>Wine is not a guarantee that every Windows application will run.</p></details>
+<details class="portal-card reveal"><summary><span class="portal-icon">🛠️</span> Troubleshooting Tips</summary><p>Start with basic checks before changing drivers or reinstalling the environment.</p><ul><li>Check available storage and memory.</li><li>Confirm first-run setup has completed.</li><li>Restart the affected application or session.</li><li>Record the engine and error message.</li><li>Report reproducible issues on GitHub.</li></ul><p>Include your device, Android version and reproduction steps. Never publish passwords or private data.</p></details>
+</div></div></section>
+
+<section class="portal-section" id="linux-roadmap"><div class="wrap">
+<div class="sectionhead reveal"><div class="eyebrow">LINUX DISTRIBUTION ROADMAP</div><h2>One launcher. <span class="gold">More Linux worlds.</span></h2><p>Current availability is separated from planned distributions.</p></div>
+<div class="portal-grid">
+<article class="portal-card portal-project reveal"><div class="portal-kicker">CURRENT DISTRIBUTION</div><h3>🐪 Debian Trixie</h3><p>The current Debian 13 ARM64 Linux environment for Camel Hook.</p><span class="portal-status available">● Available now</span></article>
+<article class="portal-card portal-project reveal"><div class="portal-kicker">PLANNED</div><h3>🟠 Ubuntu</h3><p>A planned distribution option for users who prefer Ubuntu's package ecosystem.</p><span class="portal-status">Coming soon</span></article>
+<article class="portal-card portal-project reveal"><div class="portal-kicker">PLANNED</div><h3>🔷 Arch Linux</h3><p>A planned customizable rolling-release Linux environment.</p><span class="portal-status">Coming soon</span></article>
+<article class="portal-card portal-project reveal"><div class="portal-kicker">PLANNED</div><h3>🐉 Kali Linux</h3><p>A planned option for security learning and authorized testing.</p><span class="portal-status">Coming soon</span></article>
+</div><div class="portal-note">Upcoming distributions are roadmap goals, not available releases or guaranteed compatibility. Follow the repository for confirmed announcements.</div>
+</div></section>
+
+<section class="portal-section" id="developer"><div class="wrap">
+<div class="sectionhead reveal"><div class="eyebrow">THE PERSON BEHIND THE PROJECTS</div><h2>Meet the <span class="gold">developer.</span></h2></div>
+<div class="portal-profile reveal"><div class="portal-avatar" aria-hidden="true">🐪</div><div><div class="portal-kicker">INDEPENDENT DEVELOPER & CREATOR</div><h3>Aymen Gharsalli</h3><p>Creator of projects associated with Gass-OS, exploring Linux on ARM64 Android, native Android applications, desktop environments, graphics technology and interactive games.</p><p>From a Linux workstation in your pocket to original games and web experiments, the goal is to explore, build practical tools and bring different computing experiences together.</p><div class="portal-links"><a href="https://github.com/Gass-OS" target="_blank" rel="noopener">GitHub ↗</a><a href="https://www.youtube.com/@Luxtrust-Os" target="_blank" rel="noopener">YouTube ↗</a><a href="https://www.facebook.com/share/1EVMfeWWTt/" target="_blank" rel="noopener">Facebook ↗</a><a href="mailto:iirc69mrgh@gmail.com">Email ↗</a></div></div></div>
+</div></section>
+
+<section class="portal-section" id="projects"><div class="wrap">
+<div class="sectionhead reveal"><div class="eyebrow">BUILT IN THE GASS-OS WORKSHOP</div><h2>Projects & <span class="gold">games.</span></h2><p>A growing collection of experiments in Linux, Android, web technology and interactive entertainment.</p></div>
+<div class="portal-grid">
+<article class="portal-card portal-project reveal"><div class="portal-icon">🐪</div><h3>Camel Hook</h3><p>An Android workstation bringing Linux environments, Windows compatibility tools, games and entertainment into one launcher.</p><a href="https://github.com/Gass-OS/Camel-Hook">Explore repository ↗</a></article>
+<article class="portal-card portal-project reveal"><div class="portal-icon">🖥️</div><h3>CamelOS</h3><p>An Android and Linux environment project focused on desktop-style computing on ARM64 devices.</p><a href="https://github.com/Gass-OS">Find project updates ↗</a></article>
+<article class="portal-card portal-project reveal"><div class="portal-icon">👻</div><h3>LANGAR</h3><p>A horror-survival game focused on atmosphere, exploration and escaping supernatural threats.</p><a href="https://github.com/Gass-OS">Find project updates ↗</a></article>
+<article class="portal-card portal-project reveal"><div class="portal-icon">🌪️</div><h3>Typhoon Container Terminal</h3><p>An Android-focused terminal and container project with an associated interactive game experience.</p><a href="https://github.com/Gass-OS">Find project updates ↗</a></article>
+<article class="portal-card portal-project reveal"><div class="portal-icon">⛰️</div><h3>Cairn Climb</h3><p>A climbing and platform game concept inspired by the landscapes of Kasserine.</p><a href="https://github.com/Gass-OS">Find project updates ↗</a></article>
+<article class="portal-card portal-project reveal"><div class="portal-icon">🏜️</div><h3>Camel Hook — Desert Runner</h3><p>A WebGPU and Three.js runner concept with desert-inspired visuals and arcade-style gameplay.</p><a href="https://github.com/Gass-OS/Camel-Hook">Visit Camel Hook ↗</a></article>
+</div><div class="portal-note">Where a dedicated repository is not linked, the card points to the Gass-OS profile. Individual project links can be added when their public URLs are confirmed.</div>
+</div></section>
+
+<section class="portal-section" id="community"><div class="wrap">
+<div class="sectionhead reveal"><div class="eyebrow">FOLLOW THE JOURNEY</div><h2>Stay connected. <span class="gold">Build together.</span></h2><p>Follow development, watch demonstrations, share feedback or get in touch.</p></div>
+<div class="portal-contact reveal"><a href="https://github.com/Gass-OS" target="_blank" rel="noopener">⌘ GitHub</a><a href="https://www.youtube.com/@Luxtrust-Os" target="_blank" rel="noopener">▶ YouTube</a><a href="https://www.facebook.com/share/1EVMfeWWTt/" target="_blank" rel="noopener">f Facebook</a><a href="mailto:iirc69mrgh@gmail.com">✉ iirc69mrgh@gmail.com</a></div>
+<div class="portal-note">For technical support, use the <a href="https://github.com/Gass-OS/Camel-Hook/issues">Camel Hook issue tracker</a>. Never share passwords or private keys in a public issue.</div>
+</div></section>
+
+<section class="portal-section" id="legal"><div class="wrap">
+<div class="sectionhead reveal"><div class="eyebrow">TRANSPARENCY & RESPONSIBILITY</div><h2>Legal information <span class="gold">& credits.</span></h2></div>
+<div class="portal-legal reveal">
+<h3>Project identity</h3><p>Camel Hook is an independent project associated with the Gass-OS developer profile. Camel Hook, CamelOS and related names and visual identities are used as project identifiers. This page does not claim that any name or logo is a registered trademark.</p>
+<h3>Software license</h3><p>The specific Camel Hook license must be confirmed in the repository LICENSE file. Until a license is explicitly published, do not assume that this website grants permission to redistribute, modify or commercially reuse original source code, artwork or branding.</p>
+<h3>Third-party software</h3><p>Third-party software, libraries, drivers, Linux packages and compatibility components remain subject to their respective licenses and copyright notices. Their inclusion does not imply ownership by the Camel Hook developer or endorsement by their original authors.</p>
+<h3>Compatibility and use</h3><p>Performance, application compatibility and hardware acceleration depend on the Android device, drivers, software versions and configuration. Wine does not guarantee that every Windows application or game will run.</p>
+<h3>Security and responsible use</h3><p>Security tools and testing environments must only be used on systems and networks that you own or are explicitly authorized to assess.</p>
+<h3>Contact</h3><p>Project contact: <a href="mailto:iirc69mrgh@gmail.com">iirc69mrgh@gmail.com</a>. No public postal or registered business address is provided on this website.</p>
+<h3>Updates</h3><p>Features, supported distributions and project status may change. Check the repository and release notes for confirmed information.</p>
+</div></div></section>
+
 <div class="wrap"><div class="finalcta reveal"><div class="eyebrow">THE NEXT MOVE IS YOURS</div><h2>Hook into a <span class="gold">bigger world.</span></h2><p>Explore the source, read the guides, watch the demo and follow the latest Camel Hook releases.</p><a class="btn primary" href="https://github.com/Gass-OS/Camel-Hook/releases/download/v1.0/Camel-Hook-v1.0.apk">Explore Camel Hook ↗</a></div></div>
 </main>
 <footer><div class="wrap footin"><a class="brand" href="#top"><span class="mark">↗</span> CAMEL HOOK™</a><span>Made with ♥ in Tunisia · Aymen Gharsalli</span><div class="footlinks"><a href="https://github.com/Gass-OS/Camel-Hook">GitHub</a><a href="https://github.com/Gass-OS/Camel-Hook/issues">Support</a><a href="README.md">README</a></div></div></footer>
