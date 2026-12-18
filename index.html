@@ -29,6 +29,57 @@ footer{padding:40px 0;border-top:1px solid var(--line);margin-top:100px}.footin{
 @media(max-width:850px){.links{display:none}.hero{grid-template-columns:1fr;padding-top:65px;text-align:center}.hero .eyebrow{justify-content:center}.lead{margin:auto}.actions{justify-content:center}.heroart{min-height:390px}.featuregrid{grid-template-columns:repeat(2,1fr)}.showcase{grid-template-columns:1fr;gap:32px}.engines{grid-template-columns:1fr}.engine p{min-height:0}.steps{grid-template-columns:repeat(2,1fr)}.docgrid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.wrap{width:min(100% - 30px,1160px)}.navin{height:66px}.navcta{padding:10px 13px;font-size:11px}.brand{font-size:12px}.hero{min-height:auto;padding:58px 0 55px}h1{font-size:54px}.lead{font-size:15px}.heroart{min-height:340px}.device{transform:rotate(-7deg) scale(.88)}.orb{width:320px}.stats{grid-template-columns:repeat(2,1fr);row-gap:20px}.stat:nth-child(2){border:0}.featuregrid{grid-template-columns:1fr}.feature{min-height:0}section{padding:76px 0}.steps{grid-template-columns:1fr 1fr}.docgrid{grid-template-columns:1fr 1fr}.footin{flex-direction:column;text-align:center}.footlinks{flex-wrap:wrap;justify-content:center}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+
+/* CAMEL HOOK SCREENSHOT GALLERY */
+.gallery-track {
+  display:flex; gap:20px; overflow-x:auto;
+  padding:12px 4px 28px; scroll-snap-type:x mandatory;
+  scrollbar-width:thin; scrollbar-color:var(--gold) #17140f;
+  -webkit-overflow-scrolling:touch;
+}
+.gallery-card {
+  flex:0 0 min(310px,78vw); scroll-snap-align:center;
+  padding:9px; border:1px solid #d6ad5c55;
+  border-radius:19px; background:linear-gradient(145deg,#211b10,#0d0c0a);
+  cursor:zoom-in; text-align:left; color:var(--white);
+  transition:transform .25s,border-color .25s,box-shadow .25s;
+}
+.gallery-card:hover {
+  transform:translateY(-6px); border-color:var(--gold);
+  box-shadow:0 18px 45px #d6ad5c20;
+}
+.gallery-card img {
+  display:block; width:100%; aspect-ratio:9/16;
+  object-fit:contain; background:#050505; border-radius:12px;
+}
+.gallery-caption {
+  display:flex; justify-content:space-between;
+  padding:14px 5px 5px; font-size:11px;
+  letter-spacing:.12em; color:#d5c9ae;
+}
+.gallery-caption b {color:var(--gold)}
+.gallery-hint {
+  text-align:center; color:#a99a78; font-size:10px;
+  letter-spacing:.16em; margin-top:10px;
+}
+.gallery-lightbox {
+  display:none; position:fixed; inset:0; z-index:100;
+  background:#000e; backdrop-filter:blur(16px);
+  align-items:center; justify-content:center; padding:20px;
+}
+.gallery-lightbox.open {display:flex}
+.gallery-lightbox img {
+  max-width:min(92vw,650px); max-height:84vh;
+  object-fit:contain; border:1px solid var(--gold);
+  border-radius:14px; box-shadow:0 0 60px #d6ad5c25;
+}
+.gallery-close {
+  position:absolute; top:20px; right:22px;
+  border:1px solid var(--gold); border-radius:50%;
+  width:44px; height:44px; color:var(--gold);
+  background:#15120d; font-size:24px; cursor:pointer;
+}
+
 </style>
 </head>
 <body>
@@ -50,6 +101,116 @@ footer{padding:40px 0;border-top:1px solid var(--line);margin-top:100px}.footin{
 <div class="feature reveal"><div class="ico">🎛</div><h3>Central Settings</h3><p>Manage your Linux container, engine choices and app configuration in one place.</p></div>
 </div></div></section>
 <section class="demo" id="demo"><div class="wrap"><div class="sectionhead reveal"><div class="eyebrow">SEE IT IN ACTION</div><h2>Meet Camel Hook.</h2><p>Watch the walkthrough and discover the experience, features and workflow.</p></div><div class="videobox reveal"><div class="video"><iframe src="https://www.youtube-nocookie.com/embed/yCnOgWsuKGk?rel=0" title="Camel Hook APK — video demo and tutorial" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div></div><p class="videonote">CAMEL HOOK · VIDEO DEMO & TUTORIAL</p></div></section>
+
+<section id="gallery">
+  <div class="wrap">
+    <div class="sectionhead reveal">
+      <div class="eyebrow">INSIDE CAMEL HOOK</div>
+      <h2>Explore the <span class="gold">experience.</span></h2>
+      <p>A closer look at the Camel Hook interface, Linux desktop and entertainment features.</p>
+    </div>
+    <div class="gallery-track">
+      
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-25-50-033_com.camelos.app.jpg"
+      aria-label="View screenshot 1">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-25-50-033_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 1" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>01</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-26-01-795_com.camelos.app.jpg"
+      aria-label="View screenshot 2">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-26-01-795_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 2" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>02</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-26-19-361_com.camelos.app.jpg"
+      aria-label="View screenshot 3">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-26-19-361_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 3" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>03</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-26-59-168_com.camelos.app.jpg"
+      aria-label="View screenshot 4">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-26-59-168_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 4" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>04</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-27-16-636_com.camelos.app.jpg"
+      aria-label="View screenshot 5">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-27-16-636_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 5" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>05</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-27-35-114_com.camelos.app.jpg"
+      aria-label="View screenshot 6">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-27-35-114_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 6" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>06</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-28-25-467_com.camelos.app.jpg"
+      aria-label="View screenshot 7">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-28-25-467_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 7" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>07</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-28-43-159_com.camelos.app.jpg"
+      aria-label="View screenshot 8">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-28-43-159_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 8" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>08</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-28-55-023_com.camelos.app.jpg"
+      aria-label="View screenshot 9">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-28-55-023_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 9" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>09</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-29-29-288_com.camelos.app.jpg"
+      aria-label="View screenshot 10">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-29-29-288_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 10" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>010</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-30-19-833_com.camelos.app.jpg"
+      aria-label="View screenshot 11">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-30-19-833_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 11" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>011</b></span>
+    </button>
+
+    <button class="gallery-card" type="button"
+      data-full="assets/gallery/Screenshot_2026-12-18-18-30-54-895_com.camelos.app.jpg"
+      aria-label="View screenshot 12">
+      <img src="assets/gallery/Screenshot_2026-12-18-18-30-54-895_com.camelos.app.jpg"
+        alt="Camel Hook screenshot 12" loading="lazy">
+      <span class="gallery-caption">CAMEL HOOK <b>012</b></span>
+    </button>
+    </div>
+    <p class="gallery-hint">← SWIPE TO EXPLORE · TAP ANY IMAGE TO ENLARGE →</p>
+  </div>
+</section>
+
 <section><div class="wrap showcase"><div class="shot reveal"><img src="assets/screenshot-home.jpg" alt="Camel Hook Android launcher home screen" loading="lazy"></div><div class="showcopy reveal"><div class="eyebrow">BUILT FOR ANDROID</div><h2>Your familiar phone.<br><span class="gold">A whole new desktop.</span></h2><p>Camel Hook brings a pocket Linux workstation to ARM64 Android devices. Launch a desktop, open a terminal, configure a Wine engine or switch to entertainment — without leaving the app.</p><ul class="checklist"><li>No root required</li><li>Debian 13 Trixie environment</li><li>ARM64 Android support</li><li>Adreno GPUs are the main acceleration target</li><li>First-launch setup prepares Linux and Wine files</li></ul><a class="btn secondary" href="docs/INSTALL.md">Read installation guide ↗</a></div></div></section>
 <section id="engines"><div class="wrap"><div class="sectionhead reveal"><div class="eyebrow">CHOOSE YOUR ENGINE</div><h2>Three paths. <span class="gold">One launcher.</span></h2><p>Different apps need different compatibility paths. Choose the engine that best fits your workflow.</p></div><div class="engines">
 <div class="engine reveal"><span class="tag">Inside Debian</span><h3>Wine Hangover</h3><p>Wine with x86 emulation inside the Debian system. A practical choice for everyday Windows applications and games.</p><span class="status">● STABLE</span></div>
@@ -79,7 +240,33 @@ footer{padding:40px 0;border-top:1px solid var(--line);margin-top:100px}.footin{
 <div class="wrap"><div class="finalcta reveal"><div class="eyebrow">THE NEXT MOVE IS YOURS</div><h2>Hook into a <span class="gold">bigger world.</span></h2><p>Explore the source, read the guides, watch the demo and follow the latest Camel Hook releases.</p><a class="btn primary" href="https://github.com/Gass-OS/Camel-Hook/releases/download/v1.0/Camel-Hook-v1.0.apk">Explore Camel Hook ↗</a></div></div>
 </main>
 <footer><div class="wrap footin"><a class="brand" href="#top"><span class="mark">↗</span> CAMEL HOOK™</a><span>Made with ♥ in Tunisia · Aymen Gharsalli</span><div class="footlinks"><a href="https://github.com/Gass-OS/Camel-Hook">GitHub</a><a href="https://github.com/Gass-OS/Camel-Hook/issues">Support</a><a href="README.md">README</a></div></div></footer>
+
+<div class="gallery-lightbox" id="galleryLightbox" role="dialog"
+     aria-modal="true" aria-label="Screenshot viewer">
+  <button class="gallery-close" type="button" aria-label="Close">×</button>
+  <img src="" alt="Enlarged Camel Hook screenshot">
+</div>
+
 <script>
+
+document.querySelectorAll('.gallery-card').forEach(card => {
+  card.addEventListener('click', () => {
+    const box = document.getElementById('galleryLightbox');
+    box.querySelector('img').src = card.dataset.full;
+    box.classList.add('open');
+  });
+});
+const galleryBox = document.getElementById('galleryLightbox');
+galleryBox.addEventListener('click', e => {
+  if (e.target === galleryBox || e.target.closest('.gallery-close')) {
+    galleryBox.classList.remove('open');
+    galleryBox.querySelector('img').src = '';
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') galleryBox.classList.remove('open');
+});
+
 (()=>{const canvas=document.getElementById('ambience'),ctx=canvas.getContext('2d');let w=0,h=0,dpr=1,pts=[];const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);pts=Array.from({length:Math.min(75,Math.floor(w/17))},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.5+.35,vx:(Math.random()-.5)*.18,vy:(Math.random()-.5)*.16,a:Math.random()*.45+.12}))}function draw(){ctx.clearRect(0,0,w,h);for(const p of pts){if(!reduced){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>w)p.vx*=-1;if(p.y<0||p.y>h)p.vy*=-1}ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba(225,183,91,'+p.a+')';ctx.fill()}for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){let a=pts[i],b=pts[j],dx=a.x-b.x,dy=a.y-b.y,dist=Math.hypot(dx,dy);if(dist<105){ctx.strokeStyle='rgba(210,169,83,'+(.075*(1-dist/105))+')';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}if(!reduced)requestAnimationFrame(draw)}resize();draw();addEventListener('resize',resize);if(!reduced){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target)}}),{threshold:.12});document.querySelectorAll('.reveal').forEach(e=>io.observe(e))}else document.querySelectorAll('.reveal').forEach(e=>e.classList.add('visible'))})();
 </script>
 </body></html>
