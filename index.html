@@ -81,6 +81,30 @@ footer{padding:40px 0;border-top:1px solid var(--line);margin-top:100px}.footin{
 }
 
 </style>
+
+<style>
+#camel-music-player {
+  position: fixed; right: 18px; bottom: 20px; z-index: 9999;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border: 1px solid #c99b36;
+  border-radius: 40px; background: rgba(12,12,12,.94);
+  color: #f3c65e; box-shadow: 0 5px 25px #0009;
+  font: 600 13px system-ui, sans-serif;
+  backdrop-filter: blur(12px);
+}
+#camel-music-player button {
+  border: 0; background: transparent; color: inherit;
+  font-size: 19px; cursor: pointer; padding: 2px 5px;
+}
+#camel-music-player input { width: 65px; accent-color: #d6a83e; }
+#camel-music-player button:focus-visible,
+#camel-music-player input:focus-visible { outline: 2px solid #f3c65e; }
+@media(max-width:480px) {
+  #camel-music-player { right: 10px; bottom: 12px; gap: 6px; padding: 8px 11px; }
+  #camel-music-player input { width: 48px; }
+}
+</style>
+
 </head>
 <body>
 <canvas id="ambience" aria-hidden="true"></canvas><div class="grain"></div>
@@ -269,4 +293,60 @@ document.addEventListener('keydown', e => {
 
 (()=>{const canvas=document.getElementById('ambience'),ctx=canvas.getContext('2d');let w=0,h=0,dpr=1,pts=[];const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);pts=Array.from({length:Math.min(75,Math.floor(w/17))},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.5+.35,vx:(Math.random()-.5)*.18,vy:(Math.random()-.5)*.16,a:Math.random()*.45+.12}))}function draw(){ctx.clearRect(0,0,w,h);for(const p of pts){if(!reduced){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>w)p.vx*=-1;if(p.y<0||p.y>h)p.vy*=-1}ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba(225,183,91,'+p.a+')';ctx.fill()}for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){let a=pts[i],b=pts[j],dx=a.x-b.x,dy=a.y-b.y,dist=Math.hypot(dx,dy);if(dist<105){ctx.strokeStyle='rgba(210,169,83,'+(.075*(1-dist/105))+')';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}if(!reduced)requestAnimationFrame(draw)}resize();draw();addEventListener('resize',resize);if(!reduced){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target)}}),{threshold:.12});document.querySelectorAll('.reveal').forEach(e=>io.observe(e))}else document.querySelectorAll('.reveal').forEach(e=>e.classList.add('visible'))})();
 </script>
+
+<div id="camel-music-player" aria-label="Background music player">
+  <button id="camel-music-toggle" type="button" aria-label="Play background music">▶</button>
+  <span id="camel-music-label">CAMEL MUSIC</span>
+  <button id="camel-music-mute" type="button" aria-label="Mute music">♪</button>
+  <input id="camel-music-volume" type="range" min="0" max="1" step="0.05"
+         value="0.35" aria-label="Music volume">
+</div>
+<audio id="camel-background-music"
+       src="assets/audio/camel-by-camel.mp3"
+       loop preload="none"></audio>
+<script>
+(() => {
+  const audio = document.getElementById('camel-background-music');
+  const toggle = document.getElementById('camel-music-toggle');
+  const mute = document.getElementById('camel-music-mute');
+  const volume = document.getElementById('camel-music-volume');
+  const label = document.getElementById('camel-music-label');
+
+  audio.volume = 0.35;
+
+  toggle.addEventListener('click', async () => {
+    if (audio.paused) {
+      try {
+        await audio.play();
+        toggle.textContent = 'Ⅱ';
+        toggle.setAttribute('aria-label', 'Pause background music');
+        label.textContent = 'NOW PLAYING';
+      } catch (error) {
+        label.textContent = 'TAP TO PLAY';
+        console.warn('Music playback failed:', error);
+      }
+    } else {
+      audio.pause();
+      toggle.textContent = '▶';
+      toggle.setAttribute('aria-label', 'Play background music');
+      label.textContent = 'CAMEL MUSIC';
+    }
+  });
+
+  mute.addEventListener('click', () => {
+    audio.muted = !audio.muted;
+    mute.textContent = audio.muted ? '♪̸' : '♪';
+    mute.setAttribute('aria-label', audio.muted ? 'Unmute music' : 'Mute music');
+  });
+
+  volume.addEventListener('input', () => {
+    audio.volume = Number(volume.value);
+    if (audio.volume > 0 && audio.muted) {
+      audio.muted = false;
+      mute.textContent = '♪';
+    }
+  });
+})();
+</script>
+
 </body></html>
